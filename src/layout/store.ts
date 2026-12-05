@@ -1,4 +1,11 @@
-/** Widget layout persistence (#6). */
+/** Widget layout persistence (#6). Validation and ordering live in Rust (rust/widget-core/src/layout.rs);
+ * state crosses the WASM boundary as JSON. */
+import {
+  layout_deserialize,
+  layout_move_entry,
+  layout_toggle_visible,
+  layout_visible_ordered,
+} from "../core/wasm.ts";
 
 export type WidgetId =
   | "weather-small"
@@ -38,17 +45,11 @@ export function serializeLayout(state: LayoutState): string {
 }
 
 export function deserializeLayout(raw: string): LayoutState {
-  const parsed = JSON.parse(raw) as LayoutState;
-  if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.entries)) {
-    throw new Error("invalid layout payload");
+  try {
+    return JSON.parse(layout_deserialize(raw)) as LayoutState;
+  } catch (e) {
+    throw e instanceof Error ? e : new Error(String(e));
   }
-  const ids = new Set(DEFAULT_LAYOUT.entries.map((e) => e.id));
-  for (const e of parsed.entries) {
-    if (!ids.has(e.id) || typeof e.visible !== "boolean" || typeof e.order !== "number") {
-      throw new Error(`invalid entry ${JSON.stringify(e)}`);
-    }
-  }
-  return parsed;
 }
 
 export function loadLayout(storage: Storage = localStorage): LayoutState {
@@ -73,31 +74,22 @@ export function importLayoutJson(raw: string): LayoutState {
   return deserializeLayout(raw);
 }
 
+const call = <T>(f: () => string): T => {
+  try {
+    return JSON.parse(f()) as T;
+  } catch (e) {
+    throw e instanceof Error ? e : new Error(String(e));
+  }
+};
+
 export function toggleVisible(state: LayoutState, id: WidgetId): LayoutState {
-  return {
-    ...state,
-    entries: state.entries.map((e) =>
-      e.id === id ? { ...e, visible: !e.visible } : e,
-    ),
-  };
+  return call(() => layout_toggle_visible(serializeLayout(state), id));
 }
 
 export function moveEntry(state: LayoutState, id: WidgetId, dir: -1 | 1): LayoutState {
-  const sorted = [...state.entries].sort((a, b) => a.order - b.order);
-  const idx = sorted.findIndex((e) => e.id === id);
-  if (idx < 0) return state;
-  const j = idx + dir;
-  if (j < 0 || j >= sorted.length) return state;
-  const a = sorted[idx];
-  const b = sorted[j];
-  const next = state.entries.map((e) => {
-    if (e.id === a.id) return { ...e, order: b.order };
-    if (e.id === b.id) return { ...e, order: a.order };
-    return e;
-  });
-  return { ...state, entries: next };
+  return call(() => layout_move_entry(serializeLayout(state), id, dir));
 }
 
 export function visibleOrdered(state: LayoutState): LayoutEntry[] {
-  return [...state.entries].filter((e) => e.visible).sort((a, b) => a.order - b.order);
+  return call(() => layout_visible_ordered(serializeLayout(state)));
 }

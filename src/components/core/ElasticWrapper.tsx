@@ -54,7 +54,7 @@ export const ElasticWrapper: React.FC<ElasticWrapperProps> = ({
                 aria-label={ariaLabel}
                 tabIndex={0}
                 className="overflow-hidden rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
-                style={{ cursor: 'default', zIndex: 10, ...style }}
+                style={{ cursor: 'default', zIndex: 10, ...(style as React.CSSProperties) }}
             >
                 {children}
             </div>
