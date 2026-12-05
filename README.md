@@ -94,3 +94,19 @@ See [docs/schema/widget-feeds.md](docs/schema/widget-feeds.md) and outline Bluep
 ## Feed reload + stale badge (#8)
 
 Per-feed reload intervals and stale-after thresholds live in `src/feeds/stale.ts`. Widgets show a **Stale** badge when the last successful refresh exceeds the threshold (`prefers-reduced-motion` disables pulse). `npm run test:stale`.
+
+## Rust core (WASM)
+
+The layout store (validation, toggle, reorder, visible ordering) and the feed reload/stale policy run in Rust
+(`rust/widget-core`), compiled to WebAssembly with `wasm-pack` and loaded by `src/core/wasm.ts`.
+`src/layout/store.ts` and `src/feeds/stale.ts` keep their original API.
+
+```bash
+npm ci
+npm run build:wasm   # wasm-pack -> src/wasm (git-ignored)
+npm test             # unit tests + tests/parity.test.ts (Rust vs the original TS in tests/legacy/)
+npm run build        # wasm + tsc + vite
+cd rust/widget-core && cargo test
+```
+Known differences: error messages for invalid layout JSON differ from the old `throw new Error(...)` text;
+numbers outside the f64 range (`1e400`) are rejected at parse time instead of becoming `Infinity`.
