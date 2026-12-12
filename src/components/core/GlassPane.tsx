@@ -10,6 +10,7 @@ interface GlassPaneProps extends HTMLMotionProps<"div"> {
 
 export const GlassPane = React.forwardRef<HTMLDivElement, GlassPaneProps>(
     ({ className, children, dark, ...props }, ref) => {
+        void dark; // accepted for API compatibility; styling is currently theme-independent
         return (
             <motion.div
                 ref={ref}

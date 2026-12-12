@@ -1,26 +1,23 @@
-/** Timeline reload + stale badge policy (#8). */
+/** Timeline reload + stale badge policy (#8). The policy lives in Rust (rust/widget-core/src/stale.rs). */
+import { feed_is_stale, feed_reload_interval_ms, feed_stale_after_ms } from "../core/wasm.ts";
 
 export type FeedKind = "weather" | "stocks" | "music";
 
+const KINDS: FeedKind[] = ["weather", "stocks", "music"];
+
+const table = (f: (kind: string) => number | undefined) =>
+  Object.fromEntries(KINDS.map((k) => [k, f(k)])) as Record<FeedKind, number>;
+
 /** Reload interval ms per feed. */
-export const RELOAD_INTERVAL_MS: Record<FeedKind, number> = {
-  weather: 5 * 60_000,
-  stocks: 60_000,
-  music: 30_000,
-};
+export const RELOAD_INTERVAL_MS: Record<FeedKind, number> = table(feed_reload_interval_ms);
 
 /** Consider stale after this many ms without a successful refresh. */
-export const STALE_AFTER_MS: Record<FeedKind, number> = {
-  weather: 10 * 60_000,
-  stocks: 2 * 60_000,
-  music: 2 * 60_000,
-};
+export const STALE_AFTER_MS: Record<FeedKind, number> = table(feed_stale_after_ms);
 
 export function isStale(
   kind: FeedKind,
   lastOkAt: number | null,
   now: number = Date.now(),
 ): boolean {
-  if (lastOkAt == null) return true;
-  return now - lastOkAt > STALE_AFTER_MS[kind];
+  return feed_is_stale(kind, lastOkAt ?? undefined, now);
 }
