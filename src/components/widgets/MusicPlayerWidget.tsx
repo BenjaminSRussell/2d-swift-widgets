@@ -15,8 +15,16 @@ export const MusicPlayerWidget = ({ size = 'small' }: MusicPlayerWidgetProps) =>
     const { data: feed } = useWidgetFeed<MusicPayload>('music');
     const [isPlaying, setIsPlaying] = useState(true);
     const [currentTime, setCurrentTime] = useState(feed?.position_sec ?? 36);
+    // useState only reads feed on the first render, when it is still null: apply the
+    // feed's playback position whenever a new feed arrives (adjusting state while
+    // rendering, as React recommends, rather than in an effect).
+    const [syncedFeed, setSyncedFeed] = useState(feed);
+    if (feed !== syncedFeed) {
+        setSyncedFeed(feed);
+        if (feed) setCurrentTime(feed.position_sec);
+    }
     const duration = feed?.duration_sec ?? 120;
-    const progressPercentage = (currentTime / duration) * 100;
+    const progressPercentage = duration > 0 ? (currentTime / duration) * 100 : 0;
 
     // Simulate playback progression
     useEffect(() => {
