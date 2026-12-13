@@ -12,7 +12,8 @@
     "test:stale": "npx --yes tsx src/feeds/stale.test.ts",
     "build:wasm": "wasm-pack build rust/widget-core --target web --release --out-dir ../../src/wasm --out-name widget_core",
     "test:parity": "npx --yes tsx tests/parity.test.ts",
-    "test": "npm run test:layout && npm run test:stale && npm run test:parity"
+    "test": "npm run test:layout && npm run test:stale && npm run test:parity && npm run test:unit",
+    "test:unit": "vitest run .test.tsx"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@tailwindcss/postcss": "^4.1.18",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
@@ -33,10 +35,12 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "jsdom": "^31.3.0",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.46.4",
-    "vite": "^7.2.4"
+    "vite": "^7.2.4",
+    "vitest": "^5.1.2"
   }
 }
