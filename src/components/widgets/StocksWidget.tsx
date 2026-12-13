@@ -1,19 +1,36 @@
 import { useRef, useEffect } from 'react';
 import { GlassPane } from '../core/GlassPane';
-import { ArrowUpRight, TrendingUp, DollarSign } from 'lucide-react';
+import { ArrowUpRight, ArrowDownRight, TrendingUp, DollarSign } from 'lucide-react';
 import type { WidgetSize } from '../../types/widget';
 import clsx from 'clsx';
 import { useWidgetFeed } from '../../hooks/useWidgetFeed';
-import type { StocksPayload } from '../../types/widgetData';
+import type { StockQuote, StocksPayload } from '../../types/widgetData';
+import { StaleBadge } from '../core/StaleBadge';
+
+// Shown only when the feed errors or returns unusable data.
+const FALLBACK_QUOTE: StockQuote = { symbol: 'AAPL', price: 182.45, change_pct: 1.24 };
+const FALLBACK_SERIES = [50, 46, 55, 52, 60, 58, 66, 63, 71, 74];
+
+const isUsableQuote = (q: StockQuote | undefined): q is StockQuote =>
+    !!q && typeof q.symbol === 'string' && q.symbol.length > 0 &&
+    Number.isFinite(q.price) && Number.isFinite(q.change_pct);
 
 interface StocksWidgetProps {
     size?: WidgetSize;
 }
 
 export const StocksWidget = ({ size = 'small' }: StocksWidgetProps) => {
-    const { data: feed } = useWidgetFeed<StocksPayload>('stocks');
+    const { data: feed, loading, stale } = useWidgetFeed<StocksPayload>('stocks');
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    void feed; // sparkline/quotes available for future canvas bind
+
+    const feedQuote = feed?.quotes?.[0];
+    const usable = isUsableQuote(feedQuote);
+    // While the first fetch is in flight there is nothing to show yet.
+    const quote: StockQuote | null = usable ? feedQuote : (loading && !feed ? null : FALLBACK_QUOTE);
+    const feedSeries = feed?.sparkline?.filter(Number.isFinite);
+    const series = usable && feedSeries && feedSeries.length >= 2 ? feedSeries : FALLBACK_SERIES;
+    const up = (quote?.change_pct ?? 0) >= 0;
+    const seriesKey = series.join(',');
 
     // Dynamic dimensions based on size (could be more robust with ResizeObserver, but fixed checks work for this strict system)
     const isMedium = size === 'medium';
@@ -42,41 +59,28 @@ export const StocksWidget = ({ size = 'small' }: StocksWidgetProps) => {
         canvas.style.height = `${canvasHeight}px`;
         ctx.scale(dpr, dpr);
 
-        let animationFrameId: number;
-        const points: number[] = [];
-        const numPoints = isMedium ? 50 : 30; // More points for wider chart
+        // Deterministic chart drawn once from the series (feed sparkline or fallback)
+        const points = seriesKey.split(',').map(Number);
+        const numPoints = points.length;
 
-        // Init random points
-        let lastPoint = 50;
-        for (let i = 0; i < numPoints; i++) {
-            const change = (Math.random() - 0.5) * 20;
-            lastPoint = Math.max(10, Math.min(90, lastPoint + change));
-            points.push(lastPoint);
-        }
-
-        // Helper to calculate Y position with vertical padding
+        // Helper to calculate Y position with vertical padding, scaled to the series range
         const innerMargin = 8;
-        const minPoint = 10;
-        const maxPoint = 100;
+        const minPoint = Math.min(...points);
+        const maxPoint = Math.max(...points);
+        const range = maxPoint - minPoint || 1;
         const calculateY = (point: number) => {
-            return innerMargin + ((canvasHeight - 2 * innerMargin) * (1 - (point - minPoint) / (maxPoint - minPoint)));
+            return innerMargin + ((canvasHeight - 2 * innerMargin) * (1 - (point - minPoint) / range));
         };
 
-        const render = () => {
-            // Shift data
-            if (Math.random() > 0.9) {
-                const change = (Math.random() - 0.45) * 15; // Slight upward trend bias
-                const newPoint = Math.max(10, Math.min(100, points[points.length - 1] + change));
-                points.shift();
-                points.push(newPoint);
-            }
+        const color = up ? '34, 197, 94' : '239, 68, 68'; // Green 500 / Red 500
 
+        {
             ctx.clearRect(0, 0, canvasWidth, canvasHeight);
 
             // Gradient for fill
             const gradient = ctx.createLinearGradient(0, 0, 0, canvasHeight);
-            gradient.addColorStop(0, 'rgba(34, 197, 94, 0.4)'); // Green top
-            gradient.addColorStop(1, 'rgba(34, 197, 94, 0.0)');
+            gradient.addColorStop(0, `rgba(${color}, 0.4)`);
+            gradient.addColorStop(1, `rgba(${color}, 0.0)`);
 
             // Draw Path
             ctx.beginPath();
@@ -110,18 +114,12 @@ export const StocksWidget = ({ size = 'small' }: StocksWidgetProps) => {
             }
             ctx.lineTo(canvasWidth, calculateY(points[points.length - 1]));
             ctx.lineWidth = 3;
-            ctx.strokeStyle = '#22c55e'; // Green 500
+            ctx.strokeStyle = `rgb(${color})`;
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
             ctx.stroke();
-
-            animationFrameId = requestAnimationFrame(render);
-        };
-
-        render();
-
-        return () => cancelAnimationFrame(animationFrameId);
-    }, [isMedium, canvasWidth]);
+        }
+    }, [isMedium, canvasWidth, seriesKey, up]);
 
     const sizeClasses = {
         small: "w-[155px] h-[155px]",
@@ -134,25 +132,28 @@ export const StocksWidget = ({ size = 'small' }: StocksWidgetProps) => {
             "relative overflow-hidden group py-4 flex flex-col justify-between transition-all duration-300",
             sizeClasses[size]
         )}>
+            <StaleBadge show={stale} />
             {/* Header */}
             <div className="px-5 flex justify-between items-start z-10">
                 <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded-full bg-black flex items-center justify-center shadow-lg">
-                        <span className="text-white font-bold text-xs">A</span>
+                        <span className="text-white font-bold text-xs">{quote?.symbol.charAt(0) ?? ''}</span>
                     </div>
                     <div>
                         <div className="flex items-baseline gap-1">
-                            <span className="font-bold text-lg leading-none">AAPL</span>
+                            <span className="font-bold text-lg leading-none">{quote?.symbol ?? '—'}</span>
                         </div>
-                        <span className="text-[10px] opacity-50 font-medium uppercase tracking-wider">Apple Inc.</span>
                     </div>
                 </div>
 
                 <div className="flex flex-col items-end">
-                    <span className="font-bold text-xl">$182.45</span>
-                    <span className="flex items-center text-green-500 text-xs font-bold gap-0.5">
-                        <ArrowUpRight size={12} /> +1.24%
-                    </span>
+                    <span className="font-bold text-xl">{quote ? `$${quote.price.toFixed(2)}` : '—'}</span>
+                    {quote && (
+                        <span className={clsx("flex items-center text-xs font-bold gap-0.5", up ? "text-green-500" : "text-red-500")}>
+                            {up ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
+                            <span>{`${up ? '+' : ''}${quote.change_pct.toFixed(2)}%`}</span>
+                        </span>
+                    )}
                 </div>
             </div>
 
